@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --color-cream-ground: #FBF6EA;
+    --color-forest-green: #1F3D2B;
+    --color-deep-maroon: #7A1F1F;
+    --color-terracotta: #A8492C;
+    --color-warm-gold: #B8945A;
+    --color-gold-tint: #FFEEDA;
+    --color-on-gold-tint: #281900;
+
+    --color-light-primary: #1F3D2B;
+    --color-light-on-primary: #FFFFFF;
+    --color-light-primary-container: #C8EBD1;
+    --color-light-on-primary-container: #022111;
+    --color-light-secondary: #7A1F1F;
+    --color-light-on-secondary: #FFFFFF;
+    --color-light-tertiary: #A8492C;
+    --color-light-on-tertiary: #FFFFFF;
+    --color-light-surface: #FBF6EA;
+    --color-light-surface-container-low: #F5F0E4;
+    --color-light-surface-container: #E7E2D6;
+    --color-light-on-surface: #1D1C15;
+    --color-light-on-surface-variant: #49473E;
+    --color-light-outline: #7A776D;
+    --color-light-outline-variant: #CAC6BB;
+
+    --font-display: 'Libre Baskerville', Georgia, 'Times New Roman', serif;
+    --font-headline: 'Libre Baskerville', Georgia, 'Times New Roman', serif;
+    --font-title: 'Lato', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-body: 'Lato', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-label: 'Lato', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-sans: 'Lato', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
