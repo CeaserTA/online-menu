@@ -73,6 +73,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup PHP 8.4 for production vendor build
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, gd, pdo_mysql, mbstring, fileinfo, zip
+          coverage: none
+
+      - name: Install production Composer dependencies on runner
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
+
       - name: Download built frontend assets
         uses: actions/download-artifact@v4
         with:
@@ -92,7 +102,7 @@ jobs:
           PORT="${SSH_PORT:-22}"
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-      - name: Sync application and built assets to server
+      - name: Sync application, vendor, and built assets to server
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
@@ -111,7 +121,6 @@ jobs:
             --exclude='.github/' \
             --exclude='.env' \
             --exclude='node_modules/' \
-            --exclude='vendor/' \
             --exclude='storage/' \
             --exclude='public/storage' \
             --exclude='public/css/filament/' \
@@ -150,14 +159,6 @@ jobs:
             exit 1
           fi
 
-          if [ ! -f "\$HOME/bin/composer" ]; then
-            mkdir -p "\$HOME/bin"
-            "\$PHP_BIN" -r "copy('https://getcomposer.org/installer', '/tmp/composer-setup.php');"
-            "\$PHP_BIN" /tmp/composer-setup.php --install-dir="\$HOME/bin" --filename=composer
-            rm -f /tmp/composer-setup.php
-          fi
-
-          "\$PHP_BIN" "\$HOME/bin/composer" install --no-dev --optimize-autoloader --no-interaction --prefer-dist
           "\$PHP_BIN" artisan filament:assets
           "\$PHP_BIN" artisan migrate --force
           if [ ! -L public/storage ]; then
