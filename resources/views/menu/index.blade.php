@@ -71,25 +71,25 @@
 
                     <ul class="divide-y divide-light-outline-variant">
                         @foreach ($category->menuItems as $item)
-                            <li class="flex items-center justify-between gap-3 py-3">
-                                <div class="flex items-center gap-3 min-w-0">
+                            <li class="flex items-center justify-between gap-3 py-3.5">
+                                <div class="flex items-center gap-3.5 min-w-0">
                                     @if (filled($item->image_path))
                                         <img
                                             src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($item->image_path) }}"
                                             alt="{{ $item->name }}"
-                                            width="56"
-                                            height="56"
+                                            width="80"
+                                            height="80"
                                             loading="lazy"
                                             decoding="async"
-                                            class="w-14 h-14 shrink-0 rounded-full object-cover border border-warm-gold bg-light-surface-container"
+                                            class="w-20 h-20 md:w-24 md:h-24 shrink-0 rounded-full object-cover border-[1.5px] border-warm-gold bg-light-surface-container shadow-xs"
                                         >
                                     @else
                                         <div
-                                            class="w-14 h-14 shrink-0 rounded-full border border-warm-gold bg-light-surface-container flex items-center justify-center text-light-primary/60"
+                                            class="w-20 h-20 md:w-24 md:h-24 shrink-0 rounded-full border-[1.5px] border-warm-gold bg-light-surface-container flex items-center justify-center text-light-primary/60"
                                             aria-hidden="true"
                                             data-placeholder="menu-item-photo"
                                         >
-                                            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                            <svg class="w-8 h-8 md:w-9 md:h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                                                 <path d="M4 17h16" />
                                                 <path d="M5 17a7 7 0 0 1 14 0" />
                                                 <path d="M12 7V5" />
