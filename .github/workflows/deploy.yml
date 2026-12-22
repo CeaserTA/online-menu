@@ -1,0 +1,169 @@
+name: Test, Build & Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test-and-build:
+    name: Run tests and build assets
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, gd, pdo_mysql, pdo_sqlite, mbstring, fileinfo, zip
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install npm dependencies and build Vite assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run test suite
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+      - name: Upload built frontend assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-build
+          path: public/build
+          retention-days: 1
+
+  deploy:
+    name: Deploy to cPanel VPS
+    needs: test-and-build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate deployment secrets
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USERNAME" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
+            echo "::error::Missing deployment secrets. Add SSH_HOST, SSH_USERNAME, and SSH_PRIVATE_KEY (plus optional SSH_PORT and APP_PATH) in GitHub Settings -> Secrets and variables -> Actions, then click 'Run workflow'."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built frontend assets
+        uses: actions/download-artifact@v4
+        with:
+          name: public-build
+          path: public/build
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Sync application and built assets to server
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          APP_PATH: ${{ secrets.APP_PATH }}
+        run: |
+          PORT="${SSH_PORT:-22}"
+          TARGET_PATH="${APP_PATH:-/home/${SSH_USERNAME}/amahoro-qr-menu}"
+
+          ssh -i ~/.ssh/deploy_key -p "$PORT" -o StrictHostKeyChecking=accept-new \
+            "${SSH_USERNAME}@${SSH_HOST}" "mkdir -p '${TARGET_PATH}'"
+
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=accept-new" \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.env' \
+            --exclude='node_modules/' \
+            --exclude='vendor/' \
+            --exclude='storage/' \
+            --exclude='public/storage' \
+            --exclude='public/css/filament/' \
+            --exclude='public/js/filament/' \
+            --exclude='public/fonts/filament/' \
+            --exclude='database/*.sqlite*' \
+            --exclude='tests/' \
+            --exclude='docs/' \
+            ./ "${SSH_USERNAME}@${SSH_HOST}:${TARGET_PATH}/"
+
+      - name: Run post-deploy commands on server
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          APP_PATH: ${{ secrets.APP_PATH }}
+        run: |
+          PORT="${SSH_PORT:-22}"
+          TARGET_PATH="${APP_PATH:-/home/${SSH_USERNAME}/amahoro-qr-menu}"
+
+          ssh -i ~/.ssh/deploy_key -p "$PORT" -o StrictHostKeyChecking=accept-new \
+            "${SSH_USERNAME}@${SSH_HOST}" "bash -s" <<EOF
+          set -euo pipefail
+
+          PHP_BIN="/opt/alt/php84/usr/bin/php"
+          if [ ! -x "\$PHP_BIN" ]; then
+            PHP_BIN="\$(command -v php)"
+          fi
+
+          cd "${TARGET_PATH}"
+
+          mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+
+          if [ ! -f .env ]; then
+            echo "ERROR: ${TARGET_PATH}/.env does not exist yet. Create .env on the server first, then re-run this workflow."
+            exit 1
+          fi
+
+          if [ ! -f "\$HOME/bin/composer" ]; then
+            mkdir -p "\$HOME/bin"
+            "\$PHP_BIN" -r "copy('https://getcomposer.org/installer', '/tmp/composer-setup.php');"
+            "\$PHP_BIN" /tmp/composer-setup.php --install-dir="\$HOME/bin" --filename=composer
+            rm -f /tmp/composer-setup.php
+          fi
+
+          "\$PHP_BIN" "\$HOME/bin/composer" install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+          "\$PHP_BIN" artisan filament:assets
+          "\$PHP_BIN" artisan migrate --force
+          if [ ! -L public/storage ]; then
+            "\$PHP_BIN" artisan storage:link
+          fi
+          "\$PHP_BIN" artisan optimize:clear
+          "\$PHP_BIN" artisan optimize
+          echo "Deployment completed successfully."
+          EOF

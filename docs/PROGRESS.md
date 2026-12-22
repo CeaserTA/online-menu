@@ -17,8 +17,18 @@ Date: 2026-12-22
 | Git | OK | `2.50.1.windows.1` |
 | Terminal / SSH client | OK | Windows PowerShell 5.1; OpenSSH `7.7p1` available |
 
-### Server environment (Verpex VPS with cPanel)
-- **Still pending** (must be verified before Phase 7 deployment): PHP version (CLI & MultiPHP Manager), extensions (`intl`, `gd`, `pdo_mysql`, `mbstring`, `fileinfo`, `zip`, optional `imagick`), Composer, MariaDB, Node, and terminal/SSH access.
+### Server environment (Verpex VPS with cPanel — `s1478`, user `wwwdsmpr`)
+
+| Tool / Requirement | Status | Details |
+|---|---|---|
+| Demo subdomain | Confirmed | `amahoro.dsmpride.com` (document root to be set to `/home/wwwdsmpr/amahoro-qr-menu/public`) |
+| PHP (8.3+ required) | OK | PHP 8.4 active in CloudLinux PHP Selector (`alt-php84`: `/opt/alt/php84/usr/bin/php`; `8.3` and `8.5` also available) |
+| PHP extensions (`intl`, `gd`, `pdo_mysql`, `mbstring`, `fileinfo`, `zip`) | OK | Verified enabled in PHP Selector (`nd_pdo_mysql` provides PDO MySQL/MariaDB) |
+| PHP extension: `imagick` (optional) | Off (optional) | SVG QR download works without it |
+| MariaDB | OK | MariaDB `10.6.28-MariaDB` |
+| Composer | Local install needed | Not on global PATH; install `composer.phar` to `~/bin/composer` |
+| Node / npm | Not installed | Expected — upload locally built `public/build/` |
+| Terminal access | OK | cPanel Terminal verified |
 
 ---
 
@@ -146,10 +156,11 @@ Date: 2026-12-22
 
 ---
 
-## Phase 7: Demo deployment — In Progress (Docs Ready, Pushing to GitHub)
+## Phase 7: Demo deployment — In Progress (CI/CD Workflow Ready, Awaiting Server Secrets & First Deploy)
 
 Date: 2026-12-22
 
 ### What changed
-- Wrote `docs/DEPLOYMENT.md` covering Verpex VPS + cPanel setup, subdomain document root (`public/`), HTTPS, MariaDB database setup, `.env` configuration, Composer/Filament/Vite asset deployment (including local `public/build/` upload fallback if Node is absent), `storage:link`, `staff:create`, verification checklist, final-domain QR cutover, and backups.
-- Prepared Git repository for push to `https://github.com/CeaserTA/online-menu.git`.
+- Confirmed Verpex cPanel server environment (`amahoro.dsmpride.com`, PHP 8.4 `/opt/alt/php84/usr/bin/php`, required extensions enabled, MariaDB 10.6.28, no Node).
+- Added GitHub Actions CI/CD workflow (`.github/workflows/deploy.yml`): runs PHPUnit tests, builds Tailwind/Vite assets (`public/build/`), syncs to `/home/wwwdsmpr/amahoro-qr-menu` over SSH (preserving `.env` and `storage/`), installs `~/bin/composer` if missing, and runs `composer install --no-dev`, `filament:assets`, `migrate --force`, `storage:link`, and `optimize`.
+- Updated `docs/DEPLOYMENT.md` for GitHub Actions CI/CD deployment to Verpex cPanel.

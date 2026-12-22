@@ -1,185 +1,168 @@
-# Deployment Guide (Verpex VPS with cPanel)
+# Deployment Guide (Verpex VPS with cPanel + GitHub Actions CI/CD)
 
-This guide deploys **Amahoro QR Menu** (Laravel 13 + Filament 5 + MariaDB) to a subdomain on Verpex VPS with cPanel.
+This guide deploys **Amahoro QR Menu** (Laravel 13 + Filament 5 + MariaDB) to `amahoro.dsmpride.com` on Verpex VPS with cPanel using **GitHub Actions CI/CD** (`.github/workflows/deploy.yml`).
 
----
-
-## 1. Pre-deployment server check
-
-Open **cPanel -> Terminal** (or connect via SSH) and verify the server meets the stack requirements:
-
-```bash
-php -v
-php -m | grep -iE '^(intl|gd|pdo_mysql|mbstring|fileinfo|zip|imagick|bcmath|ctype|curl|dom|openssl|pdo|tokenizer|xml)$'
-which composer && composer --version
-(mariadb --version || mysql --version) 2>&1
-(node -v && npm -v) 2>&1 || echo "Node not installed"
-```
-
-Required before proceeding:
-- **PHP 8.3 or newer** (check BOTH CLI `php -v` and **cPanel -> MultiPHP Manager** for the subdomain). If CLI defaults to an older PHP, use the cPanel binary path (for example `/opt/cpanel/ea-php83/root/usr/bin/php` or `/opt/cpanel/ea-php84/root/usr/bin/php`).
-- **Required PHP extensions**: `intl`, `gd`, `pdo_mysql`, `mbstring`, `fileinfo`, `zip` (plus standard Laravel extensions).
-- **Optional extension**: `imagick` (only needed if you want PNG QR code downloads in addition to SVG).
-- **Upload limits** (**cPanel -> MultiPHP INI Editor**): `upload_max_filesize >= 2M`, `post_max_size >= 8M`.
+Every push to `main` automatically:
+1. Runs the full PHPUnit test suite (`php artisan test`).
+2. Builds Tailwind/Vite assets (`npm ci && npm run build`) on GitHub's runner (no Node needed on cPanel).
+3. Syncs application code + `public/build/` over SSH to `/home/<cpanel-user>/amahoro-qr-menu` while preserving `.env` and `storage/app/public/` (uploaded item photos).
+4. Runs `composer install --no-dev`, `filament:assets`, `migrate --force`, `storage:link`, and `optimize` using `/opt/alt/php84/usr/bin/php`.
 
 ---
 
-## 2. Create subdomain and HTTPS
+## 1. Confirmed server environment (`s1478`, user `wwwdsmpr`)
 
-1. In **cPanel -> Domains**, create the demo subdomain (for example `amahoro.<company-domain>`).
-2. Set its **Document Root** to the application's `public` folder:
-   - Example: `/home/<cpanel-user>/amahoro-qr-menu/public`
-   - Do **not** place `.env`, `app/`, or `vendor/` inside `public_html`.
-3. In **cPanel -> MultiPHP Manager**, assign **PHP 8.3+** to the subdomain.
-4. In **cPanel -> SSL/TLS Status**, run **AutoSSL** so the subdomain is served over **HTTPS** (and enable **Force HTTPS Redirect** in **Domains**).
+- **PHP**: 8.4 active via CloudLinux PHP Selector (`/opt/alt/php84/usr/bin/php`)
+- **Required extensions**: `intl`, `gd`, `nd_pdo_mysql`, `mbstring`, `fileinfo`, `zip` (verified enabled)
+- **Optional extension**: `imagick` (off by default — SVG QR download works without it; enable only if PNG QR download is also wanted)
+- **Database**: MariaDB `10.6.28-MariaDB`
+- **Node**: Not installed on server (handled automatically by GitHub Actions)
+- **Composer**: Automatically installed to `~/bin/composer` by the deploy workflow if not already present
 
 ---
 
-## 3. Create MariaDB database
+## 2. One-time cPanel setup
 
+### A. Subdomain Document Root & HTTPS
+1. In **cPanel -> Domains**, click **Manage** next to **`amahoro.dsmpride.com`**.
+2. Set **New Document Root** to:
+   ```
+   /home/wwwdsmpr/amahoro-qr-menu/public
+   ```
+   and save.
+3. Enable **Force HTTPS Redirect** and confirm in **cPanel -> SSL/TLS Status** that AutoSSL covers `amahoro.dsmpride.com`.
+4. Confirm in **cPanel -> PHP Selector -> Options** that `upload_max_filesize` is at least `2M` and `post_max_size` is at least `8M`.
+
+### B. MariaDB database
 In **cPanel -> Manage My Databases** (MySQL/MariaDB Databases):
-1. Create a new database (e.g. `<cpanel-user>_amahoro_menu`).
-2. Create a dedicated database user with a strong password.
+1. Create a database (e.g. `wwwdsmpr_amahoro`).
+2. Create a database user with a strong password.
 3. Add the user to the database with **ALL PRIVILEGES**.
 
----
-
-## 4. Clone the repository on the server
-
+### C. Create `.env` on the server
 In **cPanel -> Terminal**:
 
 ```bash
-cd ~
-git clone https://github.com/CeaserTA/online-menu.git amahoro-qr-menu
+mkdir -p ~/amahoro-qr-menu
 cd ~/amahoro-qr-menu
-```
-
----
-
-## 5. Configure `.env`
-
-Copy `.env.example` to `.env` and edit it on the server (never commit `.env` to Git):
-
-```bash
-cp .env.example .env
 nano .env
 ```
 
-Set the production values:
+Paste and fill in your real database credentials (never commit `.env` to Git):
 
 ```env
 APP_NAME="Amahoro Restaurant"
 APP_ENV=production
 APP_KEY=
 APP_DEBUG=false
-APP_URL=https://amahoro.<company-domain>
-MENU_PUBLIC_URL=https://amahoro.<company-domain>/menu
+APP_URL=https://amahoro.dsmpride.com
+MENU_PUBLIC_URL=https://amahoro.dsmpride.com/menu
+
+APP_LOCALE=en
+APP_FALLBACK_LOCALE=en
+
+LOG_CHANNEL=stack
+LOG_STACK=single
+LOG_LEVEL=error
 
 DB_CONNECTION=mariadb
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=<cpanel-user>_amahoro_menu
-DB_USERNAME=<cpanel-user>_dbuser
-DB_PASSWORD=<strong-password>
+DB_DATABASE=wwwdsmpr_amahoro
+DB_USERNAME=<your-db-user>
+DB_PASSWORD=<your-db-password>
 
 SESSION_DRIVER=database
+SESSION_LIFETIME=120
 CACHE_STORE=database
 QUEUE_CONNECTION=database
 FILESYSTEM_DISK=local
+
+RESTAURANT_PHONE=
 ```
 
-Optional overrides (only set once confirmed with the client):
-- `RESTAURANT_PHONE=` (leave empty until confirmed)
-- `RESTAURANT_HOURS="11:00 AM – 10:00 PM"`
-
----
-
-## 6. Install dependencies and build assets
-
-### PHP dependencies & Filament assets
+Save in `nano` (`Ctrl+O`, `Enter`, `Ctrl+X`), then generate `APP_KEY` right away:
 
 ```bash
-composer install --no-dev --optimize-autoloader --no-interaction
-php artisan key:generate --force
-php artisan filament:assets
+KEY=$(/opt/alt/php84/usr/bin/php -r "echo 'base64:'.base64_encode(random_bytes(32));")
+sed -i "s|^APP_KEY=.*|APP_KEY=${KEY}|" ~/amahoro-qr-menu/.env
+chmod 600 ~/amahoro-qr-menu/.env
 ```
 
-### Frontend CSS (`public/build`)
-
-- **If Node is installed on the server**:
-  ```bash
-  npm ci
-  npm run build
-  ```
-- **If the server has no Node**:
-  1. Run `npm run build` on your local machine.
-  2. Upload the generated local `public/build/` directory into `~/amahoro-qr-menu/public/build/` via cPanel File Manager or SFTP.
-
----
-
-## 7. Run migrations, seed initial menu, link storage, and create staff account
-
-> **Safety rule:** Never run `migrate:fresh` or `migrate:reset` on a live database — it deletes all data.
+### D. Create an SSH deploy key for GitHub Actions
+In **cPanel -> Terminal**:
 
 ```bash
-php artisan migrate --force
-php artisan db:seed --force
-php artisan storage:link
-php artisan staff:create
-php artisan optimize
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+ssh-keygen -t ed25519 -C "github-actions-amahoro" -f ~/.ssh/github_deploy -N ""
+cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys ~/.ssh/github_deploy
+cat ~/.ssh/github_deploy
 ```
 
-Notes:
-- `MenuSeeder` is idempotent: on a fresh database it seeds all 5 categories and 30 items from `docs/MENU_DATA.md`, and skips cleanly if menu data already exists.
-- `php artisan staff:create` prompts interactively for staff name, email, and hidden password (no hardcoded password).
-- Verify writable permissions on `storage/` and `bootstrap/cache/` (`chmod -R 775 storage bootstrap/cache` if needed).
+Copy the full private key output (including `-----BEGIN OPENSSH PRIVATE KEY-----` and `-----END OPENSSH PRIVATE KEY-----`) for Step 3 below. Do **not** paste it in chat or commit it to Git.
 
 ---
 
-## 8. Post-deployment verification (over HTTPS on a real phone)
+## 3. One-time GitHub Secrets setup
 
-1. Open `https://amahoro.<company-domain>/` on a phone — confirm it redirects to `/menu` over HTTPS with valid SSL.
-2. Confirm all 5 categories and 30 items appear with formatted RWF prices (`3,500 RWF`), no horizontal overflow, and fast load.
-3. Open `https://amahoro.<company-domain>/admin` — confirm guests are redirected to `/admin/login`.
-4. Sign in with the staff account created via `php artisan staff:create`.
-5. Edit one item's price (and test uploading a photo <= 2 MB), save, then refresh `/menu` on the phone — confirm the updated price and photo appear immediately.
-6. Revert the test edit if needed.
-7. Open `/admin/menu-qr-code`, download the SVG, and scan the QR code with a real phone camera — confirm it opens `https://amahoro.<company-domain>/menu`.
+In `https://github.com/CeaserTA/online-menu` -> **Settings -> Secrets and variables -> Actions -> New repository secret**, add:
+
+| Secret name | Value |
+|---|---|
+| `SSH_HOST` | Your Verpex server hostname or IP (e.g. `s1478.verpex.com` or your server IP from cPanel -> General Information) |
+| `SSH_PORT` | Your server SSH port (check Verpex welcome email / cPanel; leave unset if standard `22`) |
+| `SSH_USERNAME` | `wwwdsmpr` |
+| `SSH_PRIVATE_KEY` | The full contents of `~/.ssh/github_deploy` from Step 2D |
+| `APP_PATH` | *(Optional)* `/home/wwwdsmpr/amahoro-qr-menu` (this is already the default) |
 
 ---
 
-## 9. Updating an existing deployment
+## 4. Trigger first deployment & seed initial data
+
+1. Open **GitHub -> Actions -> Test, Build & Deploy** and click **Run workflow** (on `main`).
+2. Wait for both **Run tests and build assets** and **Deploy to cPanel VPS** to turn green.
+3. Run the one-time initial seed and staff account creation in **cPanel -> Terminal**:
 
 ```bash
 cd ~/amahoro-qr-menu
-git pull origin main
-composer install --no-dev --optimize-autoloader --no-interaction
-php artisan filament:assets
-php artisan migrate --force
-php artisan optimize:clear
-php artisan optimize
+/opt/alt/php84/usr/bin/php artisan db:seed --force
+/opt/alt/php84/usr/bin/php artisan staff:create
 ```
 
-(If CSS/views changed and the server has no Node, rebuild `public/build/` locally and upload it.)
+> **Safety rule:** Never run `migrate:fresh` or `migrate:reset` on a live database — it deletes all data. `MenuSeeder` is idempotent and skips automatically if menu data already exists.
+
+From this point on, every `git push origin main` automatically tests, builds CSS, and deploys!
 
 ---
 
-## 10. Switching from demo subdomain to final domain
+## 5. Post-deployment verification (over HTTPS on a real phone)
+
+1. Open `https://amahoro.dsmpride.com/` on a phone — confirm it redirects to `/menu` over HTTPS with valid SSL.
+2. Confirm all 5 categories and 30 items appear with formatted RWF prices (`3,500 RWF`), no horizontal overflow, and fast load.
+3. Open `https://amahoro.dsmpride.com/admin` — confirm guests are redirected to `/admin/login`.
+4. Sign in with the staff account created via `staff:create`, edit one item's price (and test a photo upload <= 2 MB), then refresh `/menu` on your phone to confirm the update appears immediately.
+5. Open `/admin/menu-qr-code`, download the SVG, and scan the QR code with a real phone camera — confirm it opens `https://amahoro.dsmpride.com/menu`.
+
+---
+
+## 6. Switching from demo subdomain to final domain
 
 When the final domain is ready:
-1. Point the final domain's document root to `~/amahoro-qr-menu/public` with HTTPS enabled.
-2. Update `APP_URL` and `MENU_PUBLIC_URL` in `.env` to the final HTTPS URLs.
-3. Run:
+1. Point the final domain's Document Root to `/home/wwwdsmpr/amahoro-qr-menu/public` with HTTPS enabled.
+2. Update `APP_URL` and `MENU_PUBLIC_URL` in `/home/wwwdsmpr/amahoro-qr-menu/.env`.
+3. Run in cPanel Terminal:
    ```bash
-   php artisan optimize:clear
-   php artisan optimize
+   cd ~/amahoro-qr-menu
+   /opt/alt/php84/usr/bin/php artisan optimize:clear
+   /opt/alt/php84/usr/bin/php artisan optimize
    ```
-4. Sign in to `/admin/menu-qr-code`, download the newly generated SVG (and PNG if available), and reprint all printed QR codes.
+4. Sign in to `/admin/menu-qr-code`, download the newly generated QR code, and reprint all printed QR codes.
 
 ---
 
-## 11. Backups
+## 7. Backups
 
 Back up both regularly (via cPanel **Backup** / **JetBackup** or a scheduled cron job):
 1. **MariaDB database** (`mysqldump`).
-2. **Uploaded item photos** in `~/amahoro-qr-menu/storage/app/public/`.
+2. **Uploaded item photos** in `/home/wwwdsmpr/amahoro-qr-menu/storage/app/public/`.
