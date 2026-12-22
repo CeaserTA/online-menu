@@ -156,11 +156,13 @@ Date: 2026-12-22
 
 ---
 
-## Phase 7: Demo deployment — In Progress (CI/CD Workflow Ready, Awaiting Server Secrets & First Deploy)
+## Phase 7: Demo deployment — Live on HTTPS (Pending Phone QR Scan & Edit Check)
 
 Date: 2026-12-22
 
 ### What changed
 - Confirmed Verpex cPanel server environment (`amahoro.dsmpride.com`, PHP 8.4 `/opt/alt/php84/usr/bin/php`, required extensions enabled, MariaDB 10.6.28, no Node).
-- Added GitHub Actions CI/CD workflow (`.github/workflows/deploy.yml`): runs PHPUnit tests, builds Tailwind/Vite assets (`public/build/`), syncs to `/home/wwwdsmpr/amahoro-qr-menu` over SSH (preserving `.env` and `storage/`), installs `~/bin/composer` if missing, and runs `composer install --no-dev`, `filament:assets`, `migrate --force`, `storage:link`, and `optimize`.
-- Updated `docs/DEPLOYMENT.md` for GitHub Actions CI/CD deployment to Verpex cPanel.
+- Added GitHub Actions CI/CD workflow (`.github/workflows/deploy.yml`): runs PHPUnit tests, builds Tailwind/Vite assets (`public/build/`) and production `vendor/` on GitHub's runner, syncs to `/home/wwwdsmpr/amahoro-qr-menu` over SSH (preserving `.env` and `storage/`), and runs `filament:assets`, `migrate --force`, `storage:link`, and `optimize`.
+- Deployed live to `https://amahoro.dsmpride.com` (Document Root `amahoro-qr-menu/public`), seeded 5 categories / 30 items, and created live staff account.
+- Cleaned up `/admin/menu-qr-code` page copy to show only plain-English staff instructions (removed `MENU_PUBLIC_URL` and `imagick` developer notes).
+- Updated `docs/DEPLOYMENT.md` for GitHub Actions CI/CD deployment and cPanel relative document root.

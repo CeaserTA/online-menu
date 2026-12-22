@@ -35,9 +35,12 @@ class MenuQrCodePageTest extends TestCase
         $response = $this->actingAs($staff)->get('/admin/menu-qr-code');
 
         $response->assertOk();
+        $response->assertSee('Menu Link');
         $response->assertSee('https://amahoro.example.com/menu');
         $response->assertSee('<svg', false);
         $response->assertSee('Download SVG');
+        $response->assertDontSee('MENU_PUBLIC_URL');
+        $response->assertDontSee('imagick');
     }
 
     public function test_staff_can_download_svg_qr_code(): void

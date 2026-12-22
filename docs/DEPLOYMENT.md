@@ -25,11 +25,11 @@ Every push to `main` automatically:
 
 ### A. Subdomain Document Root & HTTPS
 1. In **cPanel -> Domains**, click **Manage** next to **`amahoro.dsmpride.com`**.
-2. Set **New Document Root** to:
+2. Set **New Document Root** (relative to `/home/wwwdsmpr/`) to:
    ```
-   /home/wwwdsmpr/amahoro-qr-menu/public
+   amahoro-qr-menu/public
    ```
-   and save.
+   and click **Update**.
 3. Enable **Force HTTPS Redirect** and confirm in **cPanel -> SSL/TLS Status** that AutoSSL covers `amahoro.dsmpride.com`.
 4. Confirm in **cPanel -> PHP Selector -> Options** that `upload_max_filesize` is at least `2M` and `post_max_size` is at least `8M`.
 
